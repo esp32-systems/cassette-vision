@@ -4,10 +4,6 @@ Outstanding work only. **When something is done, take it out of here**, and tick
 
 ## On the board
 
-**Only when the owner says that it can be used.**
-
-- Upload this version. The first one was, on 19th December, but nobody has looked at it running.
-- Measure it, with `control.py bench` and `cores`.
 - Listen to it.
 
 ## Emulation
