@@ -1,0 +1,36 @@
+{
+  "title": "Monster Mansion",
+  "chip": "777",
+  "part": "uPD777C-009",
+  "year": 1982,
+  "source": "MAME software list dump; bent list and key wiring from PD777 (github.com/W88DodPECuThLOl/PD777) and Oguchi's 777 to YUV System Design",
+  "raw": "monstrmn",
+  "keys": {
+    "A": [
+      1,
+      1,
+      2,
+      2,
+      0
+    ],
+    "B": [
+      7,
+      6,
+      5,
+      4,
+      3,
+      2,
+      1
+    ],
+    "dpad": 1,
+    "slide": false,
+    "gun": false
+  },
+  "quirks": [
+    "HK_NOSKIP",
+    "MA1_LSB",
+    "A2A1_MOVE",
+    "HA_7BIT"
+  ],
+  "note": "Lever 1 moves left and right.\nPush 1 or 3 goes up (jumps), Push 2 or 4 goes down (the up and down arrows do this).\nStart begins a game, Select chooses the game."
+}

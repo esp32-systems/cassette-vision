@@ -1,0 +1,36 @@
+{
+  "title": "Monster Block",
+  "chip": "777",
+  "part": "uPD777C-013",
+  "year": 1984,
+  "source": "MAME software list dump; bent list and key wiring from PD777 (github.com/W88DodPECuThLOl/PD777) and Oguchi's 777 to YUV System Design",
+  "raw": "monstrbk",
+  "keys": {
+    "A": [
+      1,
+      0,
+      2,
+      1,
+      0
+    ],
+    "B": [
+      2,
+      3,
+      0,
+      4,
+      0,
+      0,
+      1
+    ],
+    "dpad": 2,
+    "slide": false,
+    "gun": false
+  },
+  "quirks": [
+    "HK_NOSKIP",
+    "MA1_LSB",
+    "A2A1_MOVE",
+    "HA_7BIT"
+  ],
+  "note": "Push 1-4 move left, right, up and down: moving into a block kicks or breaks it (the arrow keys do this).\nStart begins a game, Select chooses the game."
+}
