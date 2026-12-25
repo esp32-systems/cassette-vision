@@ -5,16 +5,16 @@
 # *******************************************************************************************
 
 CC      = gcc
-CFLAGS  = -O2 -Wall -Wextra -Wno-unused-parameter -I../library/upd777/include -I../library/cassvision/include \
-          -I../library/cvvideo/include -I../library/cvsound/include
-LIB     = ../library/upd777/src/upd777_table.c ../library/upd777/src/upd777_disasm.c \
-          ../library/upd777/src/upd777_cpu.c ../library/cassvision/src/cvcart.c
-MACHINE = ../library/cassvision/src/machine.c ../library/cvvideo/src/cvvideo.c \
-          ../library/cvvideo/src/cvvideo_palette.c ../library/cvsound/src/cvsound.c
-HEADERS = ../library/upd777/include/upd777_module.h ../library/cassvision/include/cvcart.h \
-          ../library/cassvision/include/cassvision_module.h ../library/cvvideo/include/cvvideo_module.h \
-          ../library/cvsound/include/cvsound_module.h
-BIN     = ../../bin
+CFLAGS  = -O2 -Wall -Wextra -Wno-unused-parameter -I../components/upd777/include -I../components/cassvision/include \
+          -I../components/cvvideo/include -I../components/cvsound/include
+LIB     = ../components/upd777/src/upd777_table.c ../components/upd777/src/upd777_disasm.c \
+          ../components/upd777/src/upd777_cpu.c ../components/cassvision/src/cvcart.c
+MACHINE = ../components/cassvision/src/machine.c ../components/cvvideo/src/cvvideo.c \
+          ../components/cvvideo/src/cvvideo_palette.c ../components/cvsound/src/cvsound.c
+HEADERS = ../components/upd777/include/upd777_module.h ../components/cassvision/include/cvcart.h \
+          ../components/cassvision/include/cassvision_module.h ../components/cvvideo/include/cvvideo_module.h \
+          ../components/cvsound/include/cvsound_module.h
+BIN     = ../../build/tools
 
 all: $(BIN)/cvasm $(BIN)/cvdis $(BIN)/cvrun
 

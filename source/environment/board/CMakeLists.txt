@@ -11,15 +11,10 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-list(APPEND EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/../../library)            # PlatformIO has put the
+list(APPEND EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/../../components)         # PlatformIO has put the
                                                                                     # application there.
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-#
-#       A fixed version, so ESP-IDF doesn't run "git describe" (which fails in a repository
-#       with no commits yet). The git commit is in commit.h, made by the library.
-#
-set(PROJECT_VER "1")
 
 if (DEFINED ENV{APPNAME})
     project($ENV{APPNAME})

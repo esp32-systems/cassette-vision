@@ -5,17 +5,17 @@ frame buffer, and its program counter is a shift register. This guide covers wha
 make it draw, read keys and make sounds. `source/samples/hello/hello.asm` is a complete
 example; read it alongside this guide.
 
-The hardware detail behind all of this is in `hardware.md`, and the cartridge file format is in
+The hardware detail behind all of this is in `development/hardware.md`, and the cartridge file format is in
 `cartformat.md`.
 
 ## 1. The tools
 
 ```sh
-make tools                                   # bin/cvasm, bin/cvdis, bin/cvrun
-bin/cvasm game.asm                           # -> game.cvc   (-l listing, -b game.bin777)
-bin/cvrun game.cvc -f 300 -k start@60-65 -s shot.ppm      # run headless, screenshot
-build/cassvision -cart game.cvc              # run it (make emulators first)
-bin/cvdis carts/galaxian.cvc -a              # read a real game
+make tools                                   # into build/tools
+build/tools/cvasm game.asm                           # -> game.cvc   (-l listing, -b game.bin777)
+build/tools/cvrun game.cvc -f 300 -k start@60-65 -s shot.ppm      # run headless, screenshot
+build/cassvision -cart game.cvc              # run it (make -C source/cassvision emulator first)
+build/tools/cvdis disks/carts/galaxian.cvc -a              # read a real game
 python3 source/scripts/cvpattern.py toasm sheet.png patterns.inc    # draw your patterns
 ```
 
@@ -25,8 +25,8 @@ python3 source/scripts/cvpattern.py toasm sheet.png patterns.inc    # draw your 
   - `-t from-to` traces every instruction in that range of fields.
   - `-w out.wav` records the sound.
   - `-S prefix` takes a screenshot of every frame.
-- On the board, copy the `.cvc` file to the SD card, either at the top level or in a `carts`
-  folder.
+- On the board, copy the `.cvc` file to the SD card, or send it there and start it with
+  `python3 source/scripts/control.py play game.cvc`.
 
 ## 2. The machine
 
@@ -282,8 +282,8 @@ set after the operation.
 | 600 / 680 / 700 / 780 | `k7=>A1` … `k7=>A4` | |
 | 800 / C00 | `JP addr` / `JS addr` | jump / call |
 
-`bin/cvdis -a` on any cartridge shows the exact form of every instruction it contains, and
-`source/library/upd777/src/upd777_table.c` is the complete list.
+`build/tools/cvdis -a` on any cartridge shows the exact form of every instruction it contains, and
+`source/components/upd777/src/upd777_table.c` is the complete list.
 
 ## 8. Checklist when it doesn't work
 

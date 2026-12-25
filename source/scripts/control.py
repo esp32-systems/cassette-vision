@@ -3,31 +3,35 @@
 # *******************************************************************************************
 #
 #       Name :      control.py
-#       Purpose :   Control the Cassette Vision emulator (on the board, or the runtime) from the PC
+#       Purpose :   Control the Cassette Vision emulator (on the board, or the runtime) from the PC.
 #       Date :      19th December 2026
 #       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
 # *******************************************************************************************
 # *******************************************************************************************
 #
-#       From the c65 emulator's. It talks to the control part (library/control) over the
-#       board's USB-C port, or the runtime's TCP port (make run ARGS=-control). The board's
-#       log is off while it does.
+#       It talks to the control part (components/control) over the board's USB-C port, or the
+#       runtime's TCP port (make run ARGS=-control). The board's log is off while it does.
+#       (From the C65 emulator's control.py.)
 #
-#       Files on the storage (SD card) can be listed, copied, renamed and deleted, a
-#       cartridge copied there and run, the controls pressed, the screen saved, and the
-#       CPU's registers, RAM and program read and changed.
+#       Files on the storage (SD card) can be listed, copied, renamed and deleted. A
+#       cartridge can be put in, the machine reset, paused, run for some frames, its
+#       controls held, its registers, RAM and program read, and the display saved.
 #
 #       Run with no arguments, or -h, for the commands. Needs pyserial for the board.
 #
 # *******************************************************************************************
 # *******************************************************************************************
 
-import argparse,os,re,socket,sys,time
+import argparse,os,socket,struct,sys,time,zlib
 
 DEFAULT_PORT = "COM3" if os.name == "nt" else "/dev/ttyACM0"
 RUNTIME_PORT = "tcp:localhost:6565"
 CHUNK = 4096                                                                    # Bytes a command carries
+
+CONTROLS = { "start":0x01,"select":0x02,"aux":0x04,"l1l":0x08,"l1r":0x10,"l2l":0x20,"l2r":0x40,  # HOLD's bits
+             "p1":0x80,"p2":0x100,"p3":0x200,"p4":0x400,"gun":0x800 }
+REGISTERS = ["A1","A2","A3","A4","H","L","X4","L2","PC","STB","MODE","SKIP","S0","S1","S2","VC","HC","FLS","FRS"]
 
 class ControlError(Exception):
     pass
@@ -106,7 +110,7 @@ class Link:
                     self.buffer = b""
                     self._Receive()
                     return
-        raise ControlError("No answer : is the emulator running (with -control in the runtime) ?")
+        raise ControlError("The Cassette Vision does not answer : is the emulator running ?")
 
     #
     #       Send a command, return the reply after OK (or raise its error).
@@ -193,176 +197,357 @@ class Storage:
     def MakeDirectory(self,name):
         self.link.Command("MKDIR",Name(name))
 
-    def Exists(self,name):
-        directory,_,leaf = name.rstrip("/").rpartition("/")
-        return any(e[0] == leaf for e in self.List(directory or "/"))
-
 # *******************************************************************************************
 #
-#                                        Commands
+#                                           Commands
 #
 # *******************************************************************************************
 
-CONTROLS = { "start":0,"select":1,"aux":2,"l1l":3,"l1r":4,"l2l":5,"l2r":6,
-             "p1":7,"p2":8,"p3":9,"p4":10,"gun":11 }
-REGISTERS = ["A1","A2","A3","A4","H","L","X4","L'","PC","STB","MODE","SKIP","S0","S1","S2","VC","HC"]
-
-HELP = """commands :
-  ls [dir]                      list the storage
-  get <file> [local]            copy a file from the storage
-  put <local> [file]            copy a file to the storage
-  rm <file>    mkdir <dir>    mv <old> <new>
-  run <local.cvc>               copy a cartridge to the storage (carts/) and run it
-  load <file>                   run a cartridge already on the storage
-  cart                          the cartridge running
-  press <control> [frames]      press and let go (default 6 frames) : start select aux
-                                l1l l1r l2l l2r p1 p2 p3 p4 gun
-  hold <control> ...            hold controls down (hold : let all go)
-  slide <1-5|0>   dial <1-4> <0-125>   aim <dot> <row>
-  status    regs    setreg <reg> <hex>    reset    pause    resume
-  ram [address] [count]         RAM, in hex   (poke <address> <hex bytes>)
-  rom <address> [count]         program words, disassembled with bin/cvdis's table if built
-  shot <local.png|.ppm>         the display (via a file on the storage)
-  wait <frames>                 wait a while (frames of 1/60s)
-"""
+def Progress(name,total):
+    if total < CHUNK * 4 or not sys.stderr.isatty():
+        return None
+    def show(done):
+        print("\r{0} : {1}%".format(name,done * 100 // max(1,total)),end = "",file = sys.stderr)
+        if done >= total:
+            print(file = sys.stderr)
+    return show
 
 def Number(text):
-    text = text.strip()
-    if text.startswith("$"): return int(text[1:],16)
-    if text.lower().startswith("0x"): return int(text,16)
-    return int(text)
+    text = text.strip().lower()
+    if text.startswith("$"):
+        return int(text[1:],16)
+    if text.startswith("0x"):
+        return int(text[2:],16)
+    if text.startswith("#"):
+        return int(text[1:])
+    return int(text,16)
 
-class Controller:
-    def __init__(self,link):
-        self.link = link
-        self.storage = Storage(link)
+def Controls(text):                                                             # "l1l+p1" -> bits ; "none" 0
+    bits = 0
+    for name in text.lower().split("+"):
+        if name in ("","none"):
+            continue
+        if name not in CONTROLS:
+            raise ControlError("No control {0} : {1}".format(name," ".join(CONTROLS)))
+        bits |= CONTROLS[name]
+    return bits
 
-    def Command(self,*words):
-        return self.link.Command(*words)
+def WaitFrames(link,timeout):                                                   # Until RUN's frames are done
+    end = time.time() + timeout
+    while int(link.Command("STATUS").split()[1],16) != 0:
+        if time.time() > end:
+            raise ControlError("The frames took too long")
+        time.sleep(0.02)
 
-    def Hold(self,names):
-        mask = 0
-        for n in names:
-            if n.lower() not in CONTROLS:
-                raise ControlError("no control called " + n)
-            mask |= 1 << CONTROLS[n.lower()]
-        self.Command("HOLD","{0:X}".format(mask))
+#
+#       Keys, by name, as their USB codes. SHIFT, CTRL, ALT and WIN are bits of a byte.
+#
+KEYS = { "return":0x28,"enter":0x28,"esc":0x29,"backspace":0x2A,"tab":0x2B,"space":0x2C,"-":0x2D,"=":0x2E,
+         "[":0x2F,"]":0x30,"\\":0x31,";":0x33,"'":0x34,"`":0x35,",":0x36,".":0x37,"/":0x38,"caps":0x39,
+         "print":0x46,"scroll":0x47,"pause":0x48,"insert":0x49,"home":0x4A,"pageup":0x4B,"delete":0x4C,
+         "end":0x4D,"pagedown":0x4E,"right":0x4F,"left":0x50,"down":0x51,"up":0x52,"0":0x27 }
+KEYS.update({ chr(97 + i):4 + i for i in range(26) })
+KEYS.update({ chr(49 + i):0x1E + i for i in range(9) })
+KEYS.update({ "f{0}".format(i + 1):0x3A + i for i in range(12) })
+MODIFIERS = { "ctrl":0x01,"shift":0x02,"alt":0x04,"win":0x08,"rctrl":0x10,"rshift":0x20,"altgr":0x40 }
 
-    def Press(self,name,frames = 6):
-        self.Hold([name])
-        time.sleep(frames / 60)
-        self.Hold([])
-        time.sleep(2 / 60)
-
-    def Registers(self):
-        values = [int(v,16) for v in self.Command("REGS").split()]
-        return dict(zip(REGISTERS,values))
-
-    def Ram(self,address = 0,count = 128):
-        return bytes.fromhex(self.Command("PEEK","{0:X}".format(address),"{0:X}".format(count)))
-
-    def Rom(self,address,count):
-        text = self.Command("ROM","{0:X}".format(address),"{0:X}".format(count))
-        return [int(text[i:i + 3],16) for i in range(0,len(text),3)]
-
-    def Shot(self,local):
-        remote = "cvshot.ppm"
-        self.Command("SHOT",Name(remote))
-        data = self.storage.ReadAll(remote)
-        self.storage.Delete(remote)
-        if local.lower().endswith(".ppm"):
-            open(local,"wb").write(data)
+def PressKeys(link,text,seconds):                                               # Joined with +
+    modifiers,codes = 0,[]
+    for name in text.lower().split("+"):
+        if name in MODIFIERS:
+            modifiers |= MODIFIERS[name]
+        elif name in KEYS:
+            codes.append(KEYS[name])
         else:
-            try:
-                from PIL import Image
-            except ImportError:
-                raise ControlError("Pillow is needed for anything but .ppm")
-            import io
-            Image.open(io.BytesIO(data)).save(local)
+            raise ControlError("No key {0} : {1}".format(name," ".join(list(MODIFIERS) + list(KEYS))))
+    link.Command("KEYS","{0:X}".format(modifiers),*([Hex(bytes(codes))] if codes else []))
+    time.sleep(seconds)
+    link.Command("KEYS","0")
 
-def Run(c,words):
-    w = words[0].lower()
-    a = words[1:]
-    if w == "ls":
-        for name,isDir,size in c.storage.List(a[0] if a else "/"):
-            print("{0:>8}  {1}".format("<dir>" if isDir else size,name + ("/" if isDir else "")))
-    elif w == "get":
-        data = c.storage.ReadAll(a[0])
-        open(a[1] if len(a) > 1 else os.path.basename(a[0]),"wb").write(data)
-    elif w == "put":
-        c.storage.WriteAll(a[1] if len(a) > 1 else os.path.basename(a[0]),open(a[0],"rb").read())
-    elif w == "rm": c.storage.Delete(a[0])
-    elif w == "mkdir": c.storage.MakeDirectory(a[0])
-    elif w == "mv": c.storage.Rename(a[0],a[1])
-    elif w == "run":
-        if not c.storage.Exists("carts"):
-            c.storage.MakeDirectory("carts")
-        remote = "carts/" + os.path.basename(a[0])
-        c.storage.WriteAll(remote,open(a[0],"rb").read())
-        c.Command("LOAD",Name(remote))
-    elif w == "load": c.Command("LOAD",Name(a[0]))
-    elif w == "cart": print(bytes.fromhex(c.Command("CART")).decode("latin-1"))
-    elif w == "press": c.Press(a[0],int(a[1]) if len(a) > 1 else 6)
-    elif w == "hold": c.Hold(a)
-    elif w == "slide": c.Command("SLIDE","{0:X}".format(Number(a[0])))
-    elif w == "dial": c.Command("DIAL","{0:X}".format(Number(a[0])),"{0:X}".format(Number(a[1])))
-    elif w == "aim": c.Command("AIM","{0:X}".format(Number(a[0])),"{0:X}".format(Number(a[1])))
-    elif w == "status":
-        paused,loaded,frames,cycles = c.Command("STATUS").split()
-        print("paused {0}  loaded {1}  frames {2}  cycles {3}".format(paused,loaded,int(frames,16),int(cycles,16)))
-    elif w == "regs":
-        print("  ".join("{0}:{1:X}".format(k,v) for k,v in c.Registers().items()))
-    elif w == "setreg": c.Command("SETREG",a[0],"{0:X}".format(Number(a[1])))
-    elif w == "ram":
-        start = Number(a[0]) if a else 0
-        data = c.Ram(start,Number(a[1]) if len(a) > 1 else 128 - start)
-        for i in range(0,len(data),16):
-            print("{0:02X}  {1}".format(start + i," ".join(data[j:j + 4].hex().upper() for j in range(i,min(i + 16,len(data)),4))))
-    elif w == "poke": c.Command("POKE","{0:X}".format(Number(a[0])),"".join(a[1:]).replace("$",""))
-    elif w == "rom":
-        start = Number(a[0])
-        for i,word in enumerate(c.Rom(start,Number(a[1]) if len(a) > 1 else 16)):
-            print("{0:03X}  {1:03X}".format(start + i,word))
-    elif w == "shot": c.Shot(a[0])
-    elif w == "reset": c.Command("RESET")
-    elif w == "pause": c.Command("PAUSE")
-    elif w == "resume": c.Command("RESUME")
-    elif w == "wait": time.sleep(Number(a[0]) / 60)
-    else:
-        raise ControlError("unknown command " + words[0])
+#
+#       The display, as rows of red, green and blue bytes, and saved as a PNG.
+#
+def Picture(link):
+    rows = []
+    for y in range(720):
+        reply = link.Command("LINE","{0:X}".format(y))
+        if reply == "=":
+            rows.append(rows[-1])
+        else:
+            rows.append(b"".join(bytes.fromhex(reply[i+3:i+9]) * int(reply[i:i+3],16) for i in range(0,len(reply),9)))
+    return rows
+
+def SavePNG(name,rows):
+    def Chunk(kind,data):
+        return struct.pack(">I",len(data)) + kind + data + struct.pack(">I",zlib.crc32(kind + data))
+    with open(name,"wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + Chunk(b"IHDR",struct.pack(">IIBBBBB",len(rows[0]) // 3,len(rows),8,2,0,0,0)))
+        f.write(Chunk(b"IDAT",zlib.compress(b"".join(b"\0" + r for r in rows))) + Chunk(b"IEND",b""))
+
+FRAME_RATE = 1e6 / 16683                                                        # 59.94 frames a second
+
+def Stats(link):                                                                # us, cycles, us busy, frames, drawn, memory
+    return [int(v,16) for v in link.Command("STATS").split()]
+
+def Tasks(link):                                                                # name : (core, us since the last time)
+    reply = link.Command("TASKS")
+    tasks = {}
+    for item in reply.split(",") if reply != "" else []:
+        name,core,us = item.split(":")
+        tasks[name] = (int(core),int(us,16))
+    return tasks
+
+#
+#       The main loop's parts, from two PROFILEs a time apart.
+#
+PARTS = [("machine","the CPU and the raster"),("video","drawing the lines that have changed"),
+         ("frame","reading the controls"),("control","control.py's commands"),
+         ("menu","the menu and the special keys"),("update","COMUpdate : USB and keyboard polling")]
+
+def Profile(link):
+    values = [int(v,16) for v in link.Command("PROFILE").split()]
+    return values[0],values[1:]
+
+def Measure(link,seconds,speed,cores):
+    if link.Command("GETCART") == "":
+        raise ControlError("No cartridge is in : cart <file> first")
+    old = int(link.Command("SPEED"),16)
+    paused = link.Command("STATUS").split()[0] == "1"
+    link.Command("RESUME")
+    link.Command("SPEED","{0:X}".format(speed))
+    try:
+        time.sleep(1)                                                           # (Settle.)
+        a,p = Stats(link),Profile(link);Tasks(link)
+        time.sleep(seconds)
+        b,r = Stats(link),Profile(link);tasks = Tasks(link)
+    finally:
+        link.Command("SPEED","{0:X}".format(old))
+        if paused:
+            link.Command("PAUSE")
+    us,cycles,busy,frames,drawn = [b[i] - a[i] for i in range(5)]
+    print("{0} for {1:.1f} seconds".format("Flat out" if speed == 0 else "{0} times real speed".format(speed),us / 1e6))
+    print("  Frames          : {0:.1f} a second ({1:.2f} times real speed), {2:.1f} of them drawn".format(
+        frames * 1e6 / us,frames * 1e6 / us / FRAME_RATE,drawn * 1e6 / us))
+    print("  The CPU         : {0:.3f}MHz".format((cycles & 0xFFFFFFFFFFFFFFFF) / us))
+    print("  The machine     : {0:.1f}% of core 0, and of the rest, control, USB and waiting".format(busy * 100 / us))
+    print("  Memory free     : {0}K on the chip".format(b[5] // 1024))
+    if not cores:
+        return
+    for (short,long),x,y in zip(PARTS,p[1],r[1]):
+        print("      {0:<10} {1:6.1f}%   {2}".format(short,(y - x) * 100 / (us * r[0] / 1e6),long))
+    if not tasks:
+        print("(The PC has no tasks.)")
+    for core in (0,1,-1):
+        for n in sorted((n for n in tasks if tasks[n][0] == core and tasks[n][1] * 1000 > us),key = lambda n: -tasks[n][1]):
+            if n != "main":
+                print("  {0:<15} : {1:<14} {2:5.1f}%".format("Core {0}".format(core) if core >= 0 else "Either core",
+                      "idle" if n.startswith("IDLE") else n,tasks[n][1] * 100 / us))
 
 def Main():
-    parser = argparse.ArgumentParser(description = "Control the Cassette Vision emulator.",epilog = HELP,
-                                     formatter_class = argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("-p","--port",default = None,help = "serial port, or tcp:host:port ({0} ; -r for the runtime)".format(DEFAULT_PORT))
-    parser.add_argument("-r","--runtime",action = "store_true",help = "the runtime ({0})".format(RUNTIME_PORT))
+    parser = argparse.ArgumentParser(description = "Control the Cassette Vision emulator, on the board or in the runtime.",
+        formatter_class = argparse.RawDescriptionHelpFormatter,
+        epilog = """commands:
+  ls [dir]                      list the storage (SD card)
+  get <file> [local]            copy a file from the storage
+  put <local> [file]            copy a file to the storage (a name ending / : into
+                                that directory, so put *.bin carts/ copies them all)
+  rm <file> ...                 delete files, or empty directories
+  mv <old> <new>                rename a file
+  mkdir <dir>                   make a directory
+
+  play <local.cvc>              copy a cartridge to carts/ on the storage, and put it in
+  cart [file]                   put a cartridge (on the storage) in, and reset ; with
+                                no file, take it out ; cart ? shows which is in
+  reset                         reset the console (the cartridge stays in)
+  pause / resume                stop and start it
+  run <frames>                  run that many frames (59.94 a second), then pause
+  status                        paused or not, and the frame count
+  hold <controls> [frames]      hold controls, joined with + : start select aux, l1l l1r l2l l2r
+                                (the levers), p1 p2 p3 p4 (PUSH), gun (none : let go).
+                                With frames, for that many ; without, until changed.
+  course <1-5>                  the slide switch
+  dial <1-4> [0-125]            hold a dial somewhere ; with no value, let it go
+  aim [<dot> <row>]             point the gun (0-90, 0-59) ; alone, let it go
+  regs [reg=value ...]          show the CPU's registers, or change them
+                                (A1 A2 A3 A4 H L X4 L2 PC STB MODE)
+  peek [address] [count]        show the RAM ($00-$7F)
+  poke <address> <byte> ...     change it
+  rom <address> [count]         words of the program (cvdis disassembles a cartridge)
+  key <keys> ...                press keys, one after another. Those joined with + go
+                                together (ctrl+f12) ; print is the menu's, scroll the debugger's
+  menu                          what the menu shows, if it is open
+  shot [local]                  save the display, as a PNG file (default shot.png), or a .ppm
+  speed [n]                     show or set the speed : 1-16 times, 0 flat out
+  bench [seconds]               run flat out for a time (default 10) : its speed. A
+                                cartridge must be in.
+  cores [seconds] [speed]       what each core, and each part of the main loop, is doing
+                                (default 10 seconds, real speed)
+
+addresses, bytes and registers are hex ($ or 0x may go before them, # for decimal). Other numbers
+are decimal.""")
+    parser.add_argument("--port",help = "the board's port (default {0}), or tcp:host:port".format(DEFAULT_PORT))
+    parser.add_argument("-r","--runtime",action = "store_true",help = "the runtime, at " + RUNTIME_PORT)
+    parser.add_argument("-t","--timeout",type = float,default = 60,help = "seconds to wait for run's frames")
     parser.add_argument("-v","--verbose",action = "store_true",help = "show the commands sent")
-    parser.add_argument("words",nargs = "*",help = "a command ; several can be given, separated by ,")
+    parser.add_argument("command",nargs = argparse.REMAINDER)
     args = parser.parse_args()
-    if not args.words:
+    if not args.command:
         parser.print_help()
         return 0
     port = args.port or (RUNTIME_PORT if args.runtime else DEFAULT_PORT)
-    commands,current = [],[]
-    for word in args.words:
-        if word == ",":
-            if current: commands.append(current)
-            current = []
-        else:
-            current.append(word)
-    if current: commands.append(current)
+    link = Link(port,args.verbose)
     try:
-        link = Link(port,args.verbose)
-        try:
-            c = Controller(link)
-            for words in commands:
-                Run(c,words)
-        finally:
-            link.Close()
-    except (ControlError,OSError,IndexError,ValueError) as e:
-        print("control.py :",e,file = sys.stderr)
-        return 1
+        Run(link,Storage(link),args.command,args)
+    finally:
+        link.Close()
     return 0
 
+def Need(words,low,high,usage):
+    if not low <= len(words) <= high:
+        raise ControlError("usage : " + usage)
+
+def Run(link,storage,words,args):
+    command,words = words[0].lower(),words[1:]
+    if command == "ls":
+        Need(words,0,1,"ls [dir]")
+        for name,isDirectory,size in storage.List(words[0] if words else "/"):
+            print("{0:>10}  {1}".format("<DIR>" if isDirectory else size,name + ("/" if isDirectory else "")))
+    elif command == "get":
+        Need(words,1,2,"get <file> [local]")
+        local = words[1] if len(words) > 1 else os.path.basename(words[0])
+        data = storage.ReadAll(words[0])
+        open(local,"wb").write(data)
+        print("{0} : {1} bytes".format(local,len(data)))
+    elif command == "put":
+        Need(words,1,999,"put <local> ... [file or dir/]")
+        target = words[-1] if len(words) > 1 else ""
+        files = words[:-1] if len(words) > 1 else words
+        if len(files) > 1 and not target.endswith("/"):
+            raise ControlError("usage : put <local> ... <dir/> (several files go into a directory)")
+        for local in files:
+            data = open(local,"rb").read()
+            name = target + os.path.basename(local) if target == "" or target.endswith("/") else target
+            storage.WriteAll(name,data,Progress(name,len(data)))
+            print("{0} : {1} bytes".format(name,len(data)))
+    elif command == "rm":
+        Need(words,1,999,"rm <file> ...")
+        for name in words:
+            storage.Delete(name)
+    elif command == "mv":
+        Need(words,2,2,"mv <old> <new>")
+        storage.Rename(words[0],words[1])
+    elif command == "mkdir":
+        Need(words,1,1,"mkdir <dir>")
+        storage.MakeDirectory(words[0])
+    elif command == "cart":
+        Need(words,0,1,"cart [file]")
+        if words and words[0] == "?":
+            reply = link.Command("GETCART")
+            print(bytes.fromhex(reply).decode("latin-1") if reply != "" else "(none)")
+        elif words:
+            link.Command("CART",Name(words[0]))
+        else:
+            link.Command("CART")
+    elif command == "play":
+        Need(words,1,1,"play <local.cvc>")
+        data = open(words[0],"rb").read()
+        name = "carts/" + os.path.basename(words[0])
+        if "carts" not in [e[0] for e in storage.List("/")]:
+            storage.MakeDirectory("carts")
+        storage.WriteAll(name,data)
+        link.Command("CART",Name(name))
+    elif command == "reset":
+        link.Command("RESET")
+    elif command == "pause":
+        link.Command("PAUSE")
+    elif command == "resume":
+        link.Command("RESUME")
+    elif command == "run":
+        Need(words,1,1,"run <frames>")
+        link.Command("RUN","{0:X}".format(int(words[0])))
+        WaitFrames(link,args.timeout)
+    elif command == "status":
+        paused,left,frame = link.Command("STATUS").split()
+        print("{0}, frame {1}{2}".format("paused" if paused == "1" else "running",int(frame,16),
+                                         ", {0} to run".format(int(left,16)) if int(left,16) else ""))
+    elif command == "hold":
+        Need(words,1,2,"hold <controls> [frames]")
+        frames = int(words[1]) if len(words) > 1 else 0
+        link.Command("HOLD","{0:X}".format(Controls(words[0])),"{0:X}".format(frames))
+    elif command == "course":
+        Need(words,1,1,"course <1-5>")
+        link.Command("COURSE","{0:X}".format(int(words[0])))
+    elif command == "dial":
+        Need(words,1,2,"dial <1-4> [0-125]")
+        link.Command("DIAL",*["{0:X}".format(int(w)) for w in words])
+    elif command == "aim":
+        Need(words,0,2,"aim [<dot> <row>]")
+        link.Command("AIM",*["{0:X}".format(int(w)) for w in words])
+    elif command == "regs":
+        for setting in words:
+            if "=" not in setting:
+                raise ControlError("usage : regs [reg=value ...]")
+            reg,value = setting.split("=",1)
+            link.Command("SETREG",reg.upper(),"{0:X}".format(Number(value)))
+        print("  ".join("{0}={1}".format(n,v) for n,v in zip(REGISTERS,link.Command("REGS").split())))
+    elif command == "peek":
+        Need(words,0,2,"peek [address] [count]")
+        address = Number(words[0]) if words else 0
+        count = Number(words[1]) if len(words) > 1 else 0x80 - address
+        data = bytes.fromhex(link.Command("PEEK","{0:X}".format(address),"{0:X}".format(count)))
+        for i in range(0,len(data),16):
+            print("{0:02X}  {1}".format((address + i) & 0x7F," ".join(data[j:j+4].hex().upper() for j in range(i,min(i + 16,len(data)),4))))
+    elif command == "poke":
+        Need(words,2,999,"poke <address> <byte> ...")
+        link.Command("POKE","{0:X}".format(Number(words[0])),Hex(bytes(Number(w) & 0x7F for w in words[1:])))
+    elif command == "rom":
+        Need(words,1,2,"rom <address> [count]")
+        address,count = Number(words[0]),Number(words[1]) if len(words) > 1 else 0x40
+        text = link.Command("ROM","{0:X}".format(address),"{0:X}".format(count))
+        for i in range(0,count,8):
+            print("{0:03X}  {1}".format(address + i," ".join(text[j*3:j*3+3] for j in range(i,min(i + 8,count)))))
+    elif command == "speed":
+        Need(words,0,1,"speed [n]")
+        reply = link.Command("SPEED",*(["{0:X}".format(int(words[0]))] if words else []))
+        n = int(reply,16)
+        print("flat out" if n == 0 else "{0} times".format(n))
+    elif command == "bench":
+        Need(words,0,1,"bench [seconds]")
+        Measure(link,float(words[0]) if words else 10,0,False)
+    elif command == "cores":
+        Need(words,0,2,"cores [seconds] [speed]")
+        Measure(link,float(words[0]) if words else 10,int(words[1]) if len(words) > 1 else 1,True)
+    elif command == "key":
+        Need(words,1,999,"key <keys> ...")
+        for keys in words:
+            PressKeys(link,keys,0.08)
+            time.sleep(0.04)
+    elif command == "menu":
+        Need(words,0,0,"menu")
+        reply = link.Command("MENU").split()
+        text = bytes.fromhex(reply[1]).decode("latin-1") if reply else ""
+        for row in range(0,len(text),40):
+            print((">" if row // 40 == int(reply[0],16) else " ") + text[row:row+40].rstrip())
+        if not reply:
+            print("It is shut")
+    elif command == "shot":
+        Need(words,0,1,"shot [local]")
+        local = words[0] if words else "shot.png"
+        rows = Picture(link)
+        if local.lower().endswith(".ppm"):
+            open(local,"wb").write(b"P6\n1280 720\n255\n" + b"".join(rows))
+        else:
+            SavePNG(local,rows)
+        print(local)
+    else:
+        raise ControlError("Unknown command {0} (-h for the commands)".format(command))
+
 if __name__ == "__main__":
-    sys.exit(Main())
+    try:
+        sys.exit(Main())
+    except ControlError as e:
+        print("Error :",e,file = sys.stderr)
+        sys.exit(1)
+    except (FileNotFoundError,PermissionError) as e:
+        print("Error :",e,file = sys.stderr)
+        sys.exit(1)

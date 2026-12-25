@@ -13,12 +13,13 @@
 #       cvcart.py build <game.json> <out.cvc>     from a game description and its raw files
 #       cvcart.py dump <file.cvc>                 show what is in a cartridge file
 #       cvcart.py check <file.cvc> ...            check files, quietly : exit code 1 if bad
-#       cvcart.py all <carts dir>                 build every <name>.json there to <name>.cvc
+#       cvcart.py all [raw dir]                   build every source/carts/*.json, into disks/carts
 #
 #       A game description is JSON :
 #
 #           title, chip, part, year, source, author, note       (INFO and NOTE)
-#           raw         base name of the raw files, beside it in raw/ : <raw>.prg (MAME,
+#           raw         base name of the raw files, in documents/reference/cartridges
+#                       (or the directory given) : <raw>.prg (MAME,
 #                       big endian), <raw>.pat (MAME bitstream) and <raw>.bent (PD777 list)
 #           keys        { "A": [5 strobes], "B": [7 key inputs], "dpad": 0-2,
 #                         "slide": bool, "gun": bool }
@@ -30,6 +31,9 @@
 #
 
 import json, os, struct, sys, zlib
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+RAW = os.path.join(ROOT, "documents", "reference", "cartridges")
 
 MAGIC = b"CVCART"
 VERSION = 1
@@ -114,11 +118,11 @@ def keys_chunk(k):
     return bytes(a) + bytes(b) + bytes([flags, 0, 0, 0])
 
 
-def build_cart(desc_path):
+def build_cart(desc_path, raw_dir=RAW):
     """Build a cartridge from a game description (JSON) and its raw files."""
     with open(desc_path, encoding="utf-8") as f:
         d = json.load(f)
-    raw = os.path.join(os.path.dirname(os.path.abspath(desc_path)), "raw", d["raw"])
+    raw = os.path.join(raw_dir, d["raw"])
     with open(raw + ".prg", "rb") as f:
         prog = read_mame_prg(f.read())
     with open(raw + ".pat", "rb") as f:
@@ -218,19 +222,21 @@ def main(argv):
                 print(f"{p} : {e}")
                 bad += 1
         return 1 if bad else 0
-    elif len(argv) == 3 and argv[1] == "all":
-        for name in sorted(os.listdir(argv[2])):
+    elif 2 <= len(argv) <= 3 and argv[1] == "all":
+        carts, target = os.path.join(ROOT, "source", "carts"), os.path.join(ROOT, "disks", "carts")
+        os.makedirs(target, exist_ok=True)
+        for name in sorted(os.listdir(carts)):
             if name.endswith(".json"):
-                src = os.path.join(argv[2], name)
-                out = src[:-5] + ".cvc"
-                data = build_cart(src)
+                src = os.path.join(carts, name)
+                out = os.path.normpath(os.path.join(target, name[:-5] + ".cvc"))
+                data = build_cart(src, *argv[2:])
                 read_cart(data)
                 with open(out, "wb") as f:
                     f.write(data)
                 print(f"{out} : {len(data)} bytes")
     else:
         print(__doc__ or "cvcart.py build|dump|check|all ...")
-        print("usage : cvcart.py build <game.json> <out.cvc> | dump <file> | check <files> | all <dir>")
+        print("usage : cvcart.py build <game.json> <out.cvc> | dump <file> | check <files> | all [raw dir]")
         return 2
     return 0
 

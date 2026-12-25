@@ -44,10 +44,11 @@ __pycache__/
 .DS_Store
 Thumbs.db
 #
-#       Not free to publish : the cartridges, their dumps, and the manuals and papers.
+#       The PC version's SD card, with the cartridges, and where it was before.
 #
-carts/raw/
-carts/*.cvc
-documents/manuals/
-documents/refs/
-bin/
+disks/
+source/runtime/storage/
+#
+#       The games' ROMs, the manuals and the papers are not free to publish (documents/development/sources.md).
+#
+documents/reference/

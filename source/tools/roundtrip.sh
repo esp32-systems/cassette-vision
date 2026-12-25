@@ -3,9 +3,9 @@
 #       Disassemble every cartridge, reassemble it, and check the result is identical.
 #
 set -e
-BIN=../../bin
+BIN=../../build/tools
 TMP=$(mktemp -d)
-for cart in ../../carts/*.cvc; do
+for cart in ../../disks/carts/*.cvc; do
     name=$(basename $cart .cvc)
     $BIN/cvdis $cart -o $TMP/$name.asm
     $BIN/cvasm $TMP/$name.asm -o $TMP/$name.cvc -q

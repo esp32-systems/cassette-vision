@@ -7,8 +7,8 @@ checksum, and needs no side files. The same file runs on the board (from the SD 
 PC.
 
 `source/scripts/cvcart.py` builds and shows these files (`build`, `dump`, `check`), and the
-assembler (`source/tools/cvasm`) writes them. `make carts` in the top directory rebuilds
-`carts/*.cvc` from `carts/raw/` and `carts/*.json`.
+assembler (`source/tools/cvasm`) writes them. `make carts` in the top directory builds
+`disks/carts/*.cvc` from the dumps and `source/carts/*.json` (`roms.md`).
 
 All numbers are little-endian.
 
@@ -59,7 +59,7 @@ The pattern ROM: 128 patterns × 8 rows, one byte a row, 1024 bytes. Pattern `p`
 
 - Rows 1–7 are the seven rows read out of the chip (row 1 = the first row of MAME's `pat` data).
   Row 0 is never read out of a real chip; it is kept, as 0, so that the question in
-  `hardware.md` §8 can be settled without changing the format.
+  `development/hardware.md` §8 can be settled without changing the format.
 - 7×7 patterns (00h–6Fh) use bits 6–0, bit 6 being the leftmost dot. 8×7 patterns (70h–7Fh) use
   bits 7–0, bit 7 leftmost.
 - Patterns `?7h` and `?Fh` don't exist, and are all 0.
@@ -67,7 +67,7 @@ The pattern ROM: 128 patterns × 8 rows, one byte a row, 1024 bytes. Pattern `p`
 ### `BENT` (required)
 
 16 bytes, a bitmap of the patterns the chip's mask treats as bent: pattern `p` is bit `p & 7` of
-byte `p >> 3`. Even patterns slant one way and odd ones the other (`hardware.md` §4.4).
+byte `p >> 3`. Even patterns slant one way and odd ones the other (`development/hardware.md` §4.4).
 
 ### `XREP` (optional)
 
@@ -77,7 +77,7 @@ values; the Design Note's 64, 72, 80 and 88 are in its own frame).
 
 ### `KEYS` (required)
 
-16 bytes: how the cartridge wires the console's control matrix (`hardware.md` §6.3) to the chip.
+16 bytes: how the cartridge wires the console's control matrix (`development/hardware.md` §6.3) to the chip.
 
 | Offset | Size | Contents |
 |---|---|---|
@@ -117,7 +117,7 @@ missing, no paddles are used.
 ### `QURK` (optional)
 
 A 32-bit set of flags, for behaviour that differs between the documented chip and what the games
-need (`hardware.md` §3.4). If the chunk is missing, all are 0, which is the Design Note's chip.
+need (`development/hardware.md` §3.4). If the chunk is missing, all are 0, which is the Design Note's chip.
 
 | Bit | Name | Meaning when set |
 |---|---|---|
