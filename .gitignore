@@ -46,7 +46,8 @@ Thumbs.db
 #
 #       The PC version's SD card, with the cartridges, and where it was before.
 #
-disks/
+disks/*
+!disks/carts/
 source/runtime/storage/
 #
 #       The games' ROMs, the manuals and the papers are not free to publish (documents/development/sources.md).

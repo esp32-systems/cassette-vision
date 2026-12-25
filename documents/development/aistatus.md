@@ -19,7 +19,8 @@ It follows the reference design, `/aux/systems/common/reference.md`.
 | `source/tools` | `cvasm`, `cvdis` and `cvrun` |
 | `source/carts` | What each game needs beside its ROM |
 | `hardware.md` | How the chip and console work, and where that was found |
-| `documents/reference`, `disks` | The dumps, manuals, papers, videos and cartridges. Not committed |
+| `disks/carts` | The 11 games. Committed : the owner decided so, on 25th December 2026 |
+| `documents/reference`, and the rest of `disks` | The dumps, manuals, papers and videos. Not committed |
 
 ## Working rules
 
@@ -39,7 +40,7 @@ It follows the reference design, `/aux/systems/common/reference.md`.
 
 ## History
 
-What follows was written as it was done, on 19th December 2026. Names of files and keys in it are those of the time. "The dumps may go into the public repo" was the owner's decision then, but `common/reference.md` says not, so they haven't.
+What follows was written as it was done, on 19th December 2026. Names of files and keys in it are those of the time. "The dumps may go into the public repo" was the owner's decision then, and again on 25th December, for the games.
 
 ### Current state (2026-12-19)
 

@@ -16,7 +16,7 @@ The owner asked for each system to be brought up to `common/reference.md`.
 
 ### Put off till later
 
-- **May the 8 dumps that Tetsuji Oguchi has published be in the repository ?** The owner said so on 19th December, but the reference design says that games never are. They are left out until that is settled.
+- Nothing. (The owner settled on 25th December 2026 that the games can be included.)
 
 ---
 

@@ -23,11 +23,12 @@ No other system has a µPD777, so there was none to compare this one with.
 ## The licence, and what may be published
 
 - **MIT** (`LICENSE`), with the parts by others in `NOTICE`.
+- **The 11 games in `disks/carts` are Epoch's**, and aren't under the MIT licence. The owner decided to include them, on 25th December 2026, though `common/reference.md` says that games never are. So `audit.py` lists them.
 - **These aren't ours to publish**, so they aren't in the repository. The owner's copy has them :
 
 | In | What |
 | --- | --- |
-| `disks/carts`, `documents/reference/cartridges` | The 11 games, as cartridges and as dumps |
+| `documents/reference/cartridges` | The 11 games' dumps, which `disks/carts` is made from |
 | `documents/reference/manuals` | Epoch's manuals, and translations of them |
 | `documents/reference/*.pdf`, `rom-dumps`, `videos` | Tetsuji Oguchi's papers, his dumps, and videos |
 | `documents/reference/Epoch Cassette Vision ROMs and Emulator` | Where the dumps came from |

@@ -60,6 +60,7 @@ jobs:
       - name: Put it together
         run: |
           mkdir -p out && cp build/cassvision LICENSE NOTICE documents/{enhancements,install,limits,roms,todo,usage,validation}.md out/
+          cp -r disks/carts out/
           cp -L ~/sdl/lib/libSDL3.so.0 out/
           patchelf --set-rpath '$ORIGIN' out/cassvision
           out/cassvision --help
@@ -78,6 +79,7 @@ jobs:
         run: |
           make -C source/cassvision windows
           cp LICENSE NOTICE documents/{enhancements,install,limits,roms,todo,usage,validation}.md build/windows/
+          cp -r disks/carts build/windows/
       - uses: actions/upload-artifact@v7
         with: { name: cassvision-windows, path: build/windows, if-no-files-found: error }
 
@@ -111,6 +113,7 @@ jobs:
           pip install -q platformio==6.2.0
           make -C source/cassvision compile
           mkdir -p out && cp LICENSE NOTICE documents/{enhancements,install,limits,roms,todo,usage,validation}.md out/
+          cp -r disks/carts out/
           cp source/cassvision/build/board/p4/firmware.factory.bin out/cassvision-board.bin
       - uses: actions/upload-artifact@v7
         with: { name: cassvision-board, path: out, if-no-files-found: error }
@@ -128,7 +131,7 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mv cassvision-windows cassvision && zip -qr cassvision-windows.zip cassvision
-          (cd cassvision-board && zip -q ../cassvision-board.zip *)
+          (cd cassvision-board && zip -qr ../cassvision-board.zip *)
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
             --notes "The board : esptool write-flash 0 cassvision-board.bin, as install.md says" \
-            cassvision-linux/cassvision-linux.tar.gz cassvision-windows.zip cassvision-board.zip cassvision-board/*
+            cassvision-linux/cassvision-linux.tar.gz cassvision-windows.zip cassvision-board.zip $(find cassvision-board -maxdepth 1 -type f)

@@ -2,11 +2,15 @@
 
 Newest first.
 
+## 25th December 2026 : the games
+
+Epoch's 11 games are included, by the owner's decision, in `disks/carts` and in each download.
+
 ## 25th December 2026 : the reference design
 
 It now follows `common/reference.md`. No game's memory or picture changed (`../validation.md`).
 
-- **The repository's first commit.** It has no games, manuals or papers in it, as they aren't ours to publish. They are in the owner's copy, in `disks/carts` and `documents/reference`.
+- **The repository's first commit.** It had no games, manuals or papers in it.
 - **Layout** : `source/cassvision` is the application, and `disks/` the PC's storage. What each cartridge needs beside its ROM is in `source/carts`, and the tools are built into `build/tools`.
 - **The shared parts** (common, display, USB, HID, keyboard, sound, storage, network, the build and the runtime) are the X16's.
 - **The `console` component** is new : the machine's speed, its controls, its picture and its cartridges, which were in the application.

@@ -14,7 +14,7 @@
 #
 #       expected.txt has a line for each run : a cartridge, the seed for -random, and the SHA-1 of the RAM
 #       and registers and of the picture after 3000 frames. A cartridge is looked for in disks/carts and
-#       source/samples, and is left out if it isn't there, as the games aren't in the repository. -u writes
+#       source/samples, and is left out if it isn't there. -u writes
 #       expected.txt again, when a change is meant to alter them.
 #
 #       The exit status is the number that failed.

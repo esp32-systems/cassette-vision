@@ -54,9 +54,9 @@ Espressif, who make the board's processor, have a web page called esptool-js tha
 5. Choose the file `cassvision-board.bin`, and click "Program".
 6. When it says that it has finished, unplug the board and plug it in again.
 
-### Adding your cartridges (`.cvc`)
+### Adding the cartridges
 
-Put the board's SD card in your PC, and copy your cartridges (`.cvc`) on to it, in any folders you like. Then put the card back in the board. Press Print Screen for the menu, choose "Cartridge", and pick one.
+The download has a folder called `carts`, with the 11 games in it. Put the board's SD card in your PC, and copy `carts` on to it. Your own cartridges (`.cvc`) can go in any folder. Then put the card back in the board. Press Print Screen for the menu, choose "Cartridge", and pick one.
 
 ### Updating
 
@@ -83,8 +83,8 @@ sudo usermod -aG dialout $USER
 There is nothing to install: the emulator runs from its own folder.
 
 1. Unpack the Windows download into a folder, such as `C:\cassvision`. Keep `cassvision.exe` and `SDL3.dll` together, as the program needs both.
-2. Copy your cartridges (`.cvc`) into the same folder.
-3. Double-click `cassvision.exe`. Press Print Screen for the menu, choose "Cartridge", and pick one.
+2. Double-click `cassvision.exe`. The 11 games are in the folder called `carts`, and your own cartridges (`.cvc`) can go there too.
+3. Press Print Screen for the menu, choose "Cartridge", and pick one.
 
 Windows may warn you that it doesn't recognise the program, because it isn't signed. Click "More info", then "Run anyway".
 
