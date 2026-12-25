@@ -25,4 +25,4 @@ python3 source/scripts/cvcart.py all <directory>   from another directory
 
 ## Whose are they?
 
-They are Epoch's, and aren't under this project's licence. Nothing was found that gives leave to publish them. The owner decided that they can be included (25th December 2026). Tetsuji Oguchi, who designed the chip, has the contents of 8 of them on his site, www.oguchi-rd.com.
+They are Epoch's, and aren't under this project's licence. Nothing was found that gives leave to publish them. The owner says that they were extracted from text documents, and decided that they can be included, and published (25th December 2026). Tetsuji Oguchi, who designed the chip, has the contents of 8 of them on his site, www.oguchi-rd.com.

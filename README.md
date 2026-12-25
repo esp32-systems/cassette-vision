@@ -2,7 +2,7 @@
 
 ### Epoch Cassette Vision emulation on the ESP32-P4-PC board
 
-This is an emulator for the Cassette Vision, a Japanese games console of 1981 whose computer, a µPD777, was in each cartridge. It runs on the Olimex ESP32-P4-PC (HDMI, USB keyboard, mouse and gamepads, SD card) and, with the same code, on a PC. The games aren't here : `documents/roms.md` says what is needed. `documents/limits.md` says how close it is to a real one.
+This is an emulator for the Cassette Vision, a Japanese games console of 1981 whose computer, a µPD777, was in each cartridge. It runs on the Olimex ESP32-P4-PC (HDMI, USB keyboard, mouse and gamepads, SD card) and, with the same code, on a PC. Its 11 games are included : `documents/roms.md` says whose they are. `documents/limits.md` says how close it is to a real one.
 
 | | |
 | :-: | --- |
