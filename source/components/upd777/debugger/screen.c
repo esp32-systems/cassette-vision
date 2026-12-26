@@ -20,6 +20,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include "common_module.h"
@@ -52,6 +53,25 @@ static void Labelled(int col,int row,const char *label,const char *fmt,unsigned 
 }
 
 /**
+ * @brief      Lower case, but for hex numbers : after $ or &, or ending in h, or a segment before a colon.
+ */
+static void _LowerCase(char *p) {
+    while (*p != '\0') {
+        if (!isalnum((unsigned char)*p)) {
+            const bool isHex = *p == '$' || *p == '&';
+            p++;
+            while (isHex && isxdigit((unsigned char)*p)) p++;
+            continue;
+        }
+        char *end = p,*digits = p;
+        while (isalnum((unsigned char)*end)) end++;
+        while (isxdigit((unsigned char)*digits)) digits++;
+        const bool isHex = (digits == end - 1 && *digits == 'h' && end - p > 2) || (digits == end && end - p == 4 && *end == ':');
+        for (;p < end;p++) if (!isHex) *p = tolower((unsigned char)*p);
+    }
+}
+
+/**
  * @brief      Fill the grid with the debugger screen.
  */
 void DBGDrawScreen(void) {
@@ -70,6 +90,7 @@ void DBGDrawScreen(void) {
         snprintf(buffer,sizeof(buffer),"%03X",a);
         Text(0,row,buffer,isPC ? DBG_HIGHLIGHT : DBG_ADDRESS,(a == dbg.breakpoint) ? DBG_BREAKPOINT : DBG_BACKGROUND);
         UPDDisassemble(a,m->rom[a],buffer,sizeof(buffer),NULL);
+        _LowerCase(buffer);
         buffer[36] = '\0';
         Text(4,row,buffer,isPC ? DBG_HIGHLIGHT : DBG_DATA,DBG_BACKGROUND);
         a = UPDNextAddress(a);
